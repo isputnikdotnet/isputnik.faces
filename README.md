@@ -10,8 +10,8 @@ and **no data**: a photo goes in, its faces come out, nothing is remembered.
 It also says what a photo **shows**: a picture, or a phrase someone typed, goes
 in and a vector comes out, and home ranks its photos against the phrase ("hockey"
 finds the hockey photos, with nobody having tagged them). Same rules: signed,
-nothing kept. The design is home's `docs/scene-search-plan.md`. *Built, not yet
-released.*
+nothing kept. The design is home's `docs/scene-search-plan.md`. Since 0.2.0;
+isputnik.home switches it on, under Applications › Gallery › Recognition.
 
 Why it is a container of its own: the ONNX runtime and the two InsightFace
 models are ~450 MB that change about never, and home releases every few days.
