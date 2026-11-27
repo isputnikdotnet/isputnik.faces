@@ -17,7 +17,7 @@ Why it is a container of its own: the ONNX runtime and the two InsightFace
 models are ~450 MB that change about never, and home releases every few days.
 Here they are pulled once. The design is home's `docs/face-engine-plan.md`.
 
-Status: 0.1.0, alpha. CPU only; a CUDA image is planned.
+Status: 0.2.0, alpha. CPU only; a CUDA image is planned.
 
 ## The contract, from this side
 

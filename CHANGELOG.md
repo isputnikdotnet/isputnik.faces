@@ -3,6 +3,13 @@
 Every release, newest first. Generated from `changelog.json` by `npm run changelog` —
 edit that file, not this one.
 
+## 0.2.0 — What a photo shows, for search in isputnik.home
+
+- **The engine now also works out what a photo shows.** A picture, or a phrase someone typed, goes in and a vector comes out; isputnik.home (from the release that follows this one) uses them to find photos by their content: type "mountains" or "a cat" into Gallery search and the photos that look like it come back, with nobody having tagged them. Like face detection it is called only by isputnik.home, signed with the same secret, and nothing is kept: no photo, no vector, and what was typed is not logged.
+- **Nothing changes until it is switched on in isputnik.home**, under Control panel → Applications → Gallery → Search by content. Face recognition works exactly as before, and the two are switched on separately.
+- **The image is about 200 MB larger.** It carries a second model, SigLIP in its 8-bit build, chosen by measurement against CLIP: it finds the right photos more often and can tell when nothing matches. The model loads the first time it is used and leaves memory after ten idle minutes, so an install that only finds faces uses no more memory than before.
+- **English only, for now.** Phrases in other languages mostly find nothing.
+
 ## 0.1.1 — On Docker Hub, and ready for Unraid Community Applications
 
 - **The image is on Docker Hub too, as isputnikdotnet/isputnik.faces.** Every release tag publishes the same image to ghcr.io and to Docker Hub, as isputnik.home's does, and the Docker Hub page shows this README under a description that says what the container is: an add-on for isputnik.home. Every public description now says so: the GitHub repository, the image, the Unraid template and its profile.
