@@ -2,7 +2,8 @@
 // shapes that come back, and the three ways a detect call fails.
 import { afterEach, describe, expect, it } from "vitest";
 import type { FastifyInstance } from "fastify";
-import { buildApp, type Detector } from "../src/app.js";
+import { buildApp, type Detector, type SceneEmbedder } from "../src/app.js";
+import { SCENE_DIMENSIONS, SCENE_MODEL } from "../src/scene.js";
 import { DecodeError, FACE_EMBEDDING_MODEL, ModelsMissingError, type DecodedImage, type DetectedFace } from "../src/arcface.js";
 import { createLogBuffer } from "../src/log-buffer.js";
 
@@ -37,10 +38,32 @@ function stub(behaviour: "faces" | "none" | "missing" | "undecodable" = "faces")
   };
 }
 
+/** The scene model's stand-in: a fixed unit vector, and a record of what it was asked. */
+function sceneStub(behaviour: "ok" | "missing" | "undecodable" = "ok"): SceneEmbedder & { texts: string[]; images: number } {
+  const vector = () => new Float32Array(SCENE_DIMENSIONS).fill(1 / Math.sqrt(SCENE_DIMENSIONS));
+  return {
+    texts: [],
+    images: 0,
+    modelsPresent: () => behaviour !== "missing",
+    loaded: () => false,
+    async embedImage() {
+      this.images += 1;
+      if (behaviour === "missing") throw new ModelsMissingError("no scene models");
+      if (behaviour === "undecodable") throw new DecodeError("Input buffer contains unsupported image format");
+      return vector();
+    },
+    async embedText(text: string) {
+      this.texts.push(text);
+      if (behaviour === "missing") throw new ModelsMissingError("no scene models");
+      return vector();
+    }
+  };
+}
+
 let app: FastifyInstance | null = null;
 
-async function boot(detector: Detector = stub(), secret: string | null = SECRET) {
-  app = await buildApp({ gatewaySecret: secret, devUser: secret ? null : "dev:Developer", detector, version: "0.1.0-test", stage: "alpha", logBuffer: createLogBuffer(50, { write: () => undefined }) });
+async function boot(detector: Detector = stub(), secret: string | null = SECRET, scene: SceneEmbedder = sceneStub()) {
+  app = await buildApp({ gatewaySecret: secret, devUser: secret ? null : "dev:Developer", detector, scene, version: "0.1.0-test", stage: "alpha", logBuffer: createLogBuffer(50, { write: () => undefined }) });
   return app;
 }
 
@@ -129,6 +152,76 @@ describe("POST /faces/api/detect", () => {
     const res = await server.inject({ method: "POST", url: "/faces/api/detect", headers: { "content-type": "image/jpeg" }, payload: Buffer.from("x") });
     expect(res.statusCode).toBe(200);
     expect(res.json().faces).toEqual([]);
+  });
+});
+
+describe("what a photo shows: /faces/api/embed", () => {
+  const unitVector = (body: { embedding: string }) => {
+    const raw = Buffer.from(body.embedding, "base64");
+    return new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
+  };
+
+  it("names the scene model in health, beside the face model", async () => {
+    const res = await (await boot()).inject({ method: "GET", url: "/faces/api/health" });
+    expect(res.json().scene).toEqual({ model: SCENE_MODEL, dimensions: SCENE_DIMENSIONS, modelsPresent: true, loaded: false });
+    // The face model's own fields are where an older home looks for them.
+    expect(res.json().model).toBe(FACE_EMBEDDING_MODEL);
+  });
+
+  it("is for admins only, both ways in", async () => {
+    const server = await boot();
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/image", headers: { ...member, "content-type": "image/jpeg" }, payload: Buffer.from("x") })).statusCode).toBe(403);
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/text", headers: member, payload: { text: "hockey" } })).statusCode).toBe(403);
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/text", payload: { text: "hockey" } })).statusCode).toBe(401);
+  });
+
+  it("answers a picture with its vector", async () => {
+    const scene = sceneStub();
+    const server = await boot(stub(), SECRET, scene);
+    const res = await server.inject({ method: "POST", url: "/faces/api/embed/image", headers: { ...admin, "content-type": "image/webp" }, payload: Buffer.from("webp-bytes") });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ model: SCENE_MODEL, dimensions: SCENE_DIMENSIONS });
+    const vector = unitVector(res.json());
+    expect(vector.length).toBe(SCENE_DIMENSIONS);
+    expect(vector[0]).toBeCloseTo(1 / Math.sqrt(SCENE_DIMENSIONS));
+    expect(scene.images).toBe(1);
+  });
+
+  it("answers what was typed with a vector, trimmed", async () => {
+    const scene = sceneStub();
+    const server = await boot(stub(), SECRET, scene);
+    const res = await server.inject({ method: "POST", url: "/faces/api/embed/text", headers: admin, payload: { text: "  hockey  " } });
+    expect(res.statusCode).toBe(200);
+    expect(unitVector(res.json()).length).toBe(SCENE_DIMENSIONS);
+    expect(scene.texts).toEqual(["hockey"]);
+  });
+
+  it("refuses nothing typed, too much typed, and a picture that is not one", async () => {
+    const server = await boot();
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/text", headers: admin, payload: { text: "   " } })).statusCode).toBe(400);
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/text", headers: admin, payload: { text: "x".repeat(301) } })).statusCode).toBe(400);
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/text", headers: admin })).statusCode).toBe(400);
+    expect((await server.inject({ method: "POST", url: "/faces/api/embed/image", headers: { ...admin, "content-type": "application/json" }, payload: "{}" })).statusCode).toBe(415);
+  });
+
+  it("says 422 for a picture it cannot decode, and 503 while the models are missing", async () => {
+    const bad = await boot(stub(), SECRET, sceneStub("undecodable"));
+    expect((await bad.inject({ method: "POST", url: "/faces/api/embed/image", headers: { ...admin, "content-type": "image/png" }, payload: Buffer.from("nope") })).statusCode).toBe(422);
+    await bad.close();
+    const missing = await boot(stub(), SECRET, sceneStub("missing"));
+    expect((await missing.inject({ method: "POST", url: "/faces/api/embed/image", headers: { ...admin, "content-type": "image/png" }, payload: Buffer.from("nope") })).statusCode).toBe(503);
+    expect((await missing.inject({ method: "POST", url: "/faces/api/embed/text", headers: admin, payload: { text: "hockey" } })).statusCode).toBe(503);
+    expect((await missing.inject({ method: "GET", url: "/faces/api/health" })).json().scene.modelsPresent).toBe(false);
+    // Faces are untouched by it.
+    expect((await missing.inject({ method: "GET", url: "/faces/api/health" })).json().modelsPresent).toBe(true);
+  });
+
+  it("keeps what was typed out of the events an admin reads", async () => {
+    const server = await boot(stub(), SECRET, sceneStub("missing"));
+    await server.inject({ method: "POST", url: "/faces/api/embed/text", headers: admin, payload: { text: "a private thing" } });
+    const events = (await server.inject({ method: "GET", url: "/faces/api/admin/events", headers: admin })).json().events as { detail: string }[];
+    expect(events.length).toBeGreaterThan(0);
+    for (const event of events) expect(event.detail).not.toContain("private");
   });
 });
 

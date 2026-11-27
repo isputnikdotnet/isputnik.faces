@@ -7,3 +7,10 @@ dist/
 # The 167 MB recogniser is fetched, not carried (scripts/fetch-face-model.mjs);
 # the 2.5 MB detector beside it stays in git.
 models/face/w600k_r50.onnx
+# The scene model (about 200 MB) is fetched whole (scripts/fetch-scene-model.mjs).
+models/scene/
+
+# Scene-model benchmark (bench/scene): fetched models, its own deps, its output.
+bench/scene/models/
+bench/scene/node_modules/
+bench/scene/out/

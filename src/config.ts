@@ -47,6 +47,10 @@ export const config = {
   port: Number(process.env.PORT ?? 4400),
   /** Where det_500m.onnx and w600k_r50.onnx are (the image: /app/models/face). */
   modelsDir: process.env.MODELS_PATH?.trim() || path.join(rootDir, "models", "face"),
+  /** Where the scene model's files are (the image: /app/models/scene). */
+  sceneModelsDir: process.env.SCENE_MODELS_PATH?.trim() || path.join(rootDir, "models", "scene"),
+  /** The scene models leave memory this long after their last use. */
+  sceneIdleMs: Math.max(0, Number(process.env.SCENE_IDLE_MINUTES ?? 10) || 0) * 60_000,
   threads: threadBudget(),
   providers: providers(),
   /** Load the models on start rather than on the first photo, so the first scan

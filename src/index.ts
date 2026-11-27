@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { buildApp } from "./app.js";
 import { FaceDetector } from "./arcface.js";
+import { SceneModel } from "./scene.js";
 import { createLogBuffer } from "./log-buffer.js";
 
 // Every log line goes to stdout, and the newest few hundred stay in memory for
@@ -17,10 +18,21 @@ const detector = new FaceDetector({
   }
 });
 
+const scene = new SceneModel({
+  modelsDir: config.sceneModelsDir,
+  threads: config.threads,
+  idleMs: config.sceneIdleMs,
+  log: {
+    info: (message) => app.log.info(`face engine: ${message}`),
+    warn: (message) => app.log.warn(`face engine: ${message}`)
+  }
+});
+
 const app = await buildApp({
   gatewaySecret: config.gatewaySecret,
   devUser: config.production ? null : config.devUser,
   detector,
+  scene,
   version: config.version,
   stage: config.stage,
   logBuffer,
@@ -34,6 +46,11 @@ if (!config.gatewaySecret) {
 }
 if (!detector.modelsPresent()) {
   app.log.error(`Face recognition models not found in ${config.modelsDir}: run "npm run fetch:face-model". Detection answers 503 until they are there.`);
+}
+
+if (!scene.modelsPresent()) {
+  // Faces work without them, so a warning: only search by what a photo shows waits.
+  app.log.warn(`Scene models not found in ${config.sceneModelsDir}: run "npm run fetch:scene-model". Embedding answers 503 until they are there.`);
 }
 
 await app.listen({ host: config.host, port: config.port });
@@ -52,6 +69,7 @@ async function shutdown(reason: string): Promise<void> {
   setTimeout(() => process.exit(1), 10_000).unref();
   try {
     await app.close();
+    await scene.unload();
   } catch (err) {
     app.log.error({ err }, "Error while shutting down");
   }

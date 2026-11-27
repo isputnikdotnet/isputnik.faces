@@ -38,7 +38,16 @@ WORKDIR /build
 COPY scripts/fetch-face-model.mjs ./scripts/
 RUN node scripts/fetch-face-model.mjs --dest /build/models/face
 
-# ── Stage 5: production image ─────────────────────────────────────
+# ── Stage 5: the scene model ──────────────────────────────────────
+# SigLIP's 8-bit build and its tokenizer (about 200 MB), for search by what a
+# photo shows. Fetched from a pinned revision and checked against pinned
+# SHA-256 digests, in its own stage for the same reasons as the recogniser.
+FROM node:26-slim AS scene-model
+WORKDIR /build
+COPY scripts/fetch-scene-model.mjs ./scripts/
+RUN node scripts/fetch-scene-model.mjs --dest /build/models/scene
+
+# ── Stage 6: production image ─────────────────────────────────────
 FROM node:26-slim
 WORKDIR /app
 
@@ -62,6 +71,7 @@ COPY package.json ./
 # The two models: the 2.5 MB detector from git, the recogniser from the stage above.
 COPY models/face/det_500m.onnx ./models/face/
 COPY --from=face-model /build/models/face/w600k_r50.onnx ./models/face/
+COPY --from=scene-model /build/models/scene/ ./models/scene/
 
 # Import smoke test: every production dependency must load from this tree, so a
 # missing package — or a pruned-away native binding — fails THIS build instead
@@ -72,6 +82,7 @@ ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=4400
 ENV MODELS_PATH=/app/models/face
+ENV SCENE_MODELS_PATH=/app/models/scene
 # GATEWAY_SECRET must be set at run time; the server refuses to start without it.
 # Who the server runs as. Nothing is written, so any user will do.
 ENV PUID=1000

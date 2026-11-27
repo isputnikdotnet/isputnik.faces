@@ -1,0 +1,10 @@
+{
+  "name": "scene-bench",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway benchmark of scene-search models (isputnik.home docs/scene-search-plan.md, S0). Not part of the engine.",
+  "dependencies": {
+    "@huggingface/transformers": "^3.0.0",
+    "sharp": "^0.34.0"
+  }
+}

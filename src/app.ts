@@ -3,10 +3,15 @@
 // like, and a small crop for the person's avatar — and remembers nothing
 // (home's docs/face-engine-plan.md). Reached only by home's server, signed with
 // the shared secret; the browser never gets past home's gateway to /detect.
+//
+// Since 0.2.0 it also says what a photo SHOWS: /embed/image and /embed/text turn
+// a picture and a typed phrase into vectors in one space, for home's search
+// (home's docs/scene-search-plan.md). Same rules: signed, nothing kept.
 import fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from "fastify";
 import { z } from "zod";
 import { BASE_PATH } from "./config.js";
 import { DecodeError, FACE_EMBEDDING_MODEL, ModelsMissingError, cropFace, type DecodedImage, type DetectedFace, type EngineInfo } from "./arcface.js";
+import { SCENE_DIMENSIONS, SCENE_MODEL } from "./scene.js";
 import { EVENT_LEVELS, EVENT_RETENTION_DAYS, EventLog, type EventLevel } from "./events.js";
 import { clientIpFrom, devIdentity, forwardedRequestId, identityFrom, rejectionReason, type Identity } from "./identity.js";
 import type { LogBuffer } from "./log-buffer.js";
@@ -28,11 +33,20 @@ export interface Detector {
   detect(input: Buffer): Promise<{ image: DecodedImage; faces: DetectedFace[] }>;
 }
 
+/** What the routes need of the scene model: the real SceneModel, or a stub in tests. */
+export interface SceneEmbedder {
+  modelsPresent(): boolean;
+  loaded(): boolean;
+  embedImage(bytes: Buffer): Promise<Float32Array>;
+  embedText(text: string): Promise<Float32Array>;
+}
+
 export interface AppOptions {
   gatewaySecret: string | null;
   /** Used when no secret is configured — development only. */
   devUser: string | null;
   detector: Detector;
+  scene: SceneEmbedder;
   version: string;
   stage: string | null;
   logBuffer?: LogBuffer;
@@ -67,6 +81,18 @@ const detectQuerySchema = z.object({
   crops: z.enum(["0", "1"]).default("1")
 });
 
+const embedTextSchema = z.object({
+  /** What a person typed into search: a word or a short phrase. */
+  text: z.string().trim().min(1).max(300)
+});
+
+/** A vector as it travels: the base64 of its float32 numbers, like a face's. */
+export interface EmbedAnswer {
+  model: string;
+  dimensions: number;
+  embedding: string;
+}
+
 export interface DetectAnswer {
   model: string;
   width: number;
@@ -78,7 +104,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const secret = options.gatewaySecret;
   const dev = options.devUser && !secret ? devIdentity(options.devUser) : null;
   const events = new EventLog();
-  const { detector } = options;
+  const { detector, scene } = options;
 
   const app = fastify({
     bodyLimit: BODY_LIMIT,
@@ -93,7 +119,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
   });
 
-  // The photo itself, as bytes. Only on /detect: the limit there is the photo's.
+  // The photo itself, as bytes. Only /detect and /embed/image read one: the
+  // limit there is the photo's.
   for (const type of IMAGE_TYPES) {
     app.addContentTypeParser(type, { parseAs: "buffer", bodyLimit: DETECT_BODY_LIMIT }, (_request, body, done) => done(null, body));
   }
@@ -144,7 +171,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       modelsPresent: detector.modelsPresent(),
       loaded,
       providers: info?.providers ?? null,
-      gpu: info?.gpu ?? null
+      gpu: info?.gpu ?? null,
+      // The second thing this engine does (search by what a photo shows). A home
+      // that only knows faces ignores it; one that wants it and finds it missing
+      // here is talking to an older engine.
+      scene: { model: SCENE_MODEL, dimensions: SCENE_DIMENSIONS, modelsPresent: scene.modelsPresent(), loaded: scene.loaded() }
     };
   });
 
@@ -207,6 +238,61 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     request.log.info({ faces: faces.length, bytes: bytes.length, ms: Math.round(performance.now() - started) }, "detected");
     const answer: DetectAnswer = { model: FACE_EMBEDDING_MODEL, width: result.image.width, height: result.image.height, faces };
     return answer;
+  });
+
+  // ── What a photo shows ──────────────────────────────────────────────────
+
+  const vectorAnswer = (vector: Float32Array): EmbedAnswer => ({
+    model: SCENE_MODEL,
+    dimensions: vector.length,
+    embedding: Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength).toString("base64")
+  });
+
+  // A picture in, its vector out. Home sends a thumbnail: the model looks at
+  // 224 × 224 pixels, so an original's megabytes would buy nothing.
+  app.post(`${API}/embed/image`, { onRequest: requireAdmin, bodyLimit: DETECT_BODY_LIMIT }, async (request, reply) => {
+    if (!Buffer.isBuffer(request.body)) {
+      return reply.code(415).send({ error: `Send the picture itself, as one of: ${IMAGE_TYPES.join(", ")}.` });
+    }
+    const bytes = request.body;
+    const started = performance.now();
+    let vector: Float32Array;
+    try {
+      vector = await inTurn(() => scene.embedImage(bytes));
+    } catch (err) {
+      if (err instanceof ModelsMissingError) {
+        note(request, "error", "engine.models-missing", err.message);
+        return reply.code(503).send({ error: err.message });
+      }
+      if (err instanceof DecodeError) {
+        note(request, "warn", "embed.undecodable", `${bytes.length} bytes: ${err.message}`);
+        return reply.code(422).send({ error: `The picture could not be decoded: ${err.message}` });
+      }
+      note(request, "error", "embed.failed", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+    request.log.info({ bytes: bytes.length, ms: Math.round(performance.now() - started) }, "embedded image");
+    return vectorAnswer(vector);
+  });
+
+  // What a person typed, as a vector in the same space. The words themselves are
+  // never logged or recorded: a search is the searcher's own business.
+  app.post(`${API}/embed/text`, { onRequest: requireAdmin }, async (request, reply) => {
+    const { text } = embedTextSchema.parse(request.body ?? {});
+    const started = performance.now();
+    let vector: Float32Array;
+    try {
+      vector = await inTurn(() => scene.embedText(text));
+    } catch (err) {
+      if (err instanceof ModelsMissingError) {
+        note(request, "error", "engine.models-missing", err.message);
+        return reply.code(503).send({ error: err.message });
+      }
+      note(request, "error", "embed.failed", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+    request.log.info({ ms: Math.round(performance.now() - started) }, "embedded text");
+    return vectorAnswer(vector);
   });
 
   // ── The admin's window ──────────────────────────────────────────────────
