@@ -1,0 +1,14 @@
+{
+  "name": "ocr-bench",
+  "private": true,
+  "type": "module",
+  "description": "Throwaway benchmark of OCR engines and a PDF renderer (isputnik.home docs/documents-plan.md, D2). Not part of the engine.",
+  "dependencies": {
+    "@hyzyla/pdfium": "^2.1.0",
+    "@tesseract.js-data/eng": "^1.0.0",
+    "@tesseract.js-data/rus": "^1.0.0",
+    "onnxruntime-node": "^1.30.0",
+    "sharp": "^0.35.5",
+    "tesseract.js": "^6.0.0"
+  }
+}
