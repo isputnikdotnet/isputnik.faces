@@ -19,10 +19,12 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "fetch:face-model": "node scripts/fetch-face-model.mjs",
-    "fetch:scene-model": "node scripts/fetch-scene-model.mjs"
+    "fetch:scene-model": "node scripts/fetch-scene-model.mjs",
+    "fetch:ocr-model": "node scripts/fetch-ocr-model.mjs"
   },
   "dependencies": {
     "@huggingface/tokenizers": "^0.2.0",
+    "@hyzyla/pdfium": "^2.1.13",
     "fastify": "^5.12.7",
     "onnxruntime-node": "^1.30.0",
     "sharp": "^0.35.5",

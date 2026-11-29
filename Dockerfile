@@ -47,7 +47,16 @@ WORKDIR /build
 COPY scripts/fetch-scene-model.mjs ./scripts/
 RUN node scripts/fetch-scene-model.mjs --dest /build/models/scene
 
-# ── Stage 6: production image ─────────────────────────────────────
+# ── Stage 6: the text reader ──────────────────────────────────────
+# PP-OCRv5's mobile detector and East Slavic recogniser (about 13 MB), for what a
+# document says. Pinned revisions and SHA-256 digests, in its own stage like the
+# others.
+FROM node:26-slim AS ocr-model
+WORKDIR /build
+COPY scripts/fetch-ocr-model.mjs ./scripts/
+RUN node scripts/fetch-ocr-model.mjs --dest /build/models/ocr
+
+# ── Stage 7: production image ─────────────────────────────────────
 FROM node:26-slim
 WORKDIR /app
 
@@ -72,6 +81,7 @@ COPY package.json ./
 COPY models/face/det_500m.onnx ./models/face/
 COPY --from=face-model /build/models/face/w600k_r50.onnx ./models/face/
 COPY --from=scene-model /build/models/scene/ ./models/scene/
+COPY --from=ocr-model /build/models/ocr/ ./models/ocr/
 
 # Import smoke test: every production dependency must load from this tree, so a
 # missing package — or a pruned-away native binding — fails THIS build instead
@@ -83,6 +93,7 @@ ENV HOST=0.0.0.0
 ENV PORT=4400
 ENV MODELS_PATH=/app/models/face
 ENV SCENE_MODELS_PATH=/app/models/scene
+ENV OCR_MODELS_PATH=/app/models/ocr
 # GATEWAY_SECRET must be set at run time; the server refuses to start without it.
 # Who the server runs as. Nothing is written, so any user will do.
 ENV PUID=1000

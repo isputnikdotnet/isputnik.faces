@@ -9,6 +9,8 @@ dist/
 models/face/w600k_r50.onnx
 # The scene model (about 200 MB) is fetched whole (scripts/fetch-scene-model.mjs).
 models/scene/
+# The text reader (about 13 MB) is fetched too (scripts/fetch-ocr-model.mjs).
+models/ocr/
 
 # Scene-model benchmark (bench/scene): fetched models, its own deps, its output.
 bench/scene/models/

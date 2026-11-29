@@ -55,6 +55,10 @@ export interface SceneOptions {
   /** Drop a model this long after its last use; 0 keeps it for good. */
   idleMs: number;
   log?: { warn(message: string): void; info(message: string): void };
+  /** Hold no pool of memory between runs. For a model whose input changes size
+   *  from one run to the next (the text reader), the pool otherwise grows to the
+   *  largest page ever seen and stays there. */
+  leanMemory?: boolean;
 }
 
 /** What the model was trained to read: lower case, no punctuation, single
@@ -77,8 +81,9 @@ function unit(data: Float32Array): Float32Array {
   return out;
 }
 
-/** One model that loads on first use and lets go when left alone. */
-class LazySession {
+/** One model that loads on first use and lets go when left alone. Shared with the
+ *  text reader (src/ocr.ts): `label` is how the log names the model. */
+export class LazySession {
   private promise: Promise<ort.InferenceSession> | null = null;
   private busy = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -115,7 +120,7 @@ class LazySession {
     this.timer = setTimeout(() => {
       this.timer = null;
       if (this.busy > 0) return;
-      this.options.log?.info(`scene ${this.label} model dropped after ${Math.round(this.options.idleMs / 60_000)} idle minute(s)`);
+      this.options.log?.info(`${this.label} model dropped after ${Math.round(this.options.idleMs / 60_000)} idle minute(s)`);
       void this.release();
     }, this.options.idleMs);
     // A waiting drop must not keep the process alive at shutdown.
@@ -133,9 +138,10 @@ class LazySession {
         logSeverityLevel: 3,
         intraOpNumThreads: Math.max(1, Math.min(this.options.threads, MAX_THREADS)),
         interOpNumThreads: 1,
-        executionProviders: ["cpu"]
+        executionProviders: ["cpu"],
+        ...(this.options.leanMemory ? { enableCpuMemArena: false, enableMemPattern: false } : {})
       });
-      this.options.log?.info(`scene ${this.label} model loaded in ${Math.round(performance.now() - started)} ms`);
+      this.options.log?.info(`${this.label} model loaded in ${Math.round(performance.now() - started)} ms`);
       return session;
     })().catch((err) => { this.promise = null; throw err; });
     return this.promise;
@@ -176,8 +182,8 @@ export class SceneModel {
   private tokenizer: Tokenizer | null = null;
 
   constructor(private readonly options: SceneOptions) {
-    this.vision = new LazySession(path.join(options.modelsDir, SCENE_FILES.vision), "image", options);
-    this.text = new LazySession(path.join(options.modelsDir, SCENE_FILES.text), "text", options);
+    this.vision = new LazySession(path.join(options.modelsDir, SCENE_FILES.vision), "scene image", options);
+    this.text = new LazySession(path.join(options.modelsDir, SCENE_FILES.text), "scene text", options);
   }
 
   /** Whether every file is where it should be. */

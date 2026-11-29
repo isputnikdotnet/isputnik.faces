@@ -28,8 +28,8 @@ Result, 2026-11-28, four threads on an i7-12700K:
 | Tesseract 5, best data | 8.6% | 99.3% | 33.7% | 3.3 | 0.1 GB | 20 MB + 30 MB wasm |
 | Tesseract 5, fast data | 8.5% | 99.3% | 33.5% | 3.3 | 0.1 GB | 6 MB + 30 MB wasm |
 
-(PP-OCR rows are after the line assembly in `ppocr.mjs` was fixed; before it the
-1536 run scored 0.6%.) The generated pages do not separate the two on clean,
+(The 1280 row is after the line assembly in `ppocr.mjs` was fixed; the 960 row
+is from before it, when 1280 scored 0.5% and 1536 0.6%.) The generated pages do not separate the two on clean,
 scanned or faint paper. Real pages do. On scanned Russian books of 1906 and 1924
 (`real.mjs`, read by eye, no ground truth):
 

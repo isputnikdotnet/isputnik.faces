@@ -49,6 +49,8 @@ export const config = {
   modelsDir: process.env.MODELS_PATH?.trim() || path.join(rootDir, "models", "face"),
   /** Where the scene model's files are (the image: /app/models/scene). */
   sceneModelsDir: process.env.SCENE_MODELS_PATH?.trim() || path.join(rootDir, "models", "scene"),
+  /** Where the text reader's files are (the image: /app/models/ocr). */
+  ocrModelsDir: process.env.OCR_MODELS_PATH?.trim() || path.join(rootDir, "models", "ocr"),
   /** The scene models leave memory this long after their last use. */
   sceneIdleMs: Math.max(0, Number(process.env.SCENE_IDLE_MINUTES ?? 10) || 0) * 60_000,
   threads: threadBudget(),
