@@ -7,6 +7,7 @@
 // The engine keeps no users and no permissions of its own. Only an admin — home's
 // own server, scanning in the system identity, or the admin reading the log — has
 // anything to ask it.
+import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
 
 export const GATEWAY_HEADER = "x-isputnik-gateway";
@@ -40,13 +41,26 @@ function decodeName(raw: string): string {
 }
 
 /**
+ * Whether the header carries the configured secret, compared in constant time:
+ * a plain `===` returns sooner the earlier the first wrong character is, which
+ * lets a caller on the same network guess the secret a character at a time.
+ * Both sides are hashed first so the comparison never reveals the length either.
+ */
+function secretMatches(given: string | undefined, secret: string): boolean {
+  if (given === undefined) return false;
+  const a = createHash("sha256").update(given).digest();
+  const b = createHash("sha256").update(secret).digest();
+  return timingSafeEqual(a, b);
+}
+
+/**
  * The identity the gateway forwarded, or null when the request is not from the
  * gateway (no secret configured, wrong secret, or no user headers). An empty
  * configured secret never matches anything.
  */
 export function identityFrom(headers: IncomingHttpHeaders, secret: string | null): Identity | null {
   if (!secret) return null;
-  if (single(headers[GATEWAY_HEADER]) !== secret) return null;
+  if (!secretMatches(single(headers[GATEWAY_HEADER]), secret)) return null;
   const id = single(headers[USER_ID_HEADER])?.trim();
   if (!id || id.length > 64) return null;
   const role = single(headers[USER_ROLE_HEADER]);
@@ -57,7 +71,7 @@ export function identityFrom(headers: IncomingHttpHeaders, secret: string | null
 
 /** Whether this request carries the gateway's secret. */
 export function fromGateway(headers: IncomingHttpHeaders, secret: string | null): boolean {
-  return Boolean(secret) && single(headers[GATEWAY_HEADER]) === secret;
+  return Boolean(secret) && secretMatches(single(headers[GATEWAY_HEADER]), secret as string);
 }
 
 /** Why a request was refused, for the event it leaves behind; never the secret. */
