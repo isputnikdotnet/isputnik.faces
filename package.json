@@ -1,7 +1,7 @@
 {
   "name": "isputnik-faces",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "stage": "alpha",
   "description": "Add-on for isputnik.home: the face recognition engine that finds and describes the faces in its photos. Requires the isputnik.home container; installed beside it and reached through home's /faces gateway, it keeps no data of its own.",
   "license": "AGPL-3.0-only",

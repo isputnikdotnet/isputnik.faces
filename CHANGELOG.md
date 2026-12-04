@@ -3,6 +3,13 @@
 Every release, newest first. Generated from `changelog.json` by `npm run changelog` —
 edit that file, not this one.
 
+## 0.3.0 — What a document says, for isputnik.home's Documents
+
+- **The engine now reads documents.** A PDF or a photo of a page goes in and its text comes out, page by page; isputnik.home (from 4.93.0) uses it to find a paper by what it says in its new Documents library. A PDF page that already carries text gives that text; a page that is a picture is read. Like everything else here it is called only by isputnik.home, signed with the same secret, and nothing is kept: the text is in the answer and nowhere else, not in the log and not on disk.
+- **English and Russian, on the same reader.** It also reads Ukrainian and Belarusian, and puts right the look-alike letters of the wrong alphabet that other readers mix up. It was chosen by measurement over Tesseract: as accurate on clean pages, far more accurate on phone photos of paper, and two to four times faster.
+- **A little larger.** The reader adds 13 MB of models and a PDF library to the image; the models load the first time a document is read.
+- **The gateway secret is compared in constant time**, so how quickly a wrong secret is refused says nothing about how much of it was right.
+
 ## 0.2.0 — What a photo shows, for search in isputnik.home
 
 - **The engine now also works out what a photo shows.** A picture, or a phrase someone typed, goes in and a vector comes out; isputnik.home (from the release that follows this one) uses them to find photos by their content: type "mountains" or "a cat" into Gallery search and the photos that look like it come back, with nobody having tagged them. Like face detection it is called only by isputnik.home, signed with the same secret, and nothing is kept: no photo, no vector, and what was typed is not logged.

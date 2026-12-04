@@ -13,11 +13,16 @@ finds the hockey photos, with nobody having tagged them). Same rules: signed,
 nothing kept. The design is home's `docs/scene-search-plan.md`. Since 0.2.0;
 isputnik.home switches it on, under Applications › Gallery › Recognition.
 
+And it says what a **document** says: a PDF or a picture of a page goes in and its
+text comes out, page by page (English and Russian, PP-OCRv5; PDFs through PDFium).
+Same rules: signed, nothing kept. The design is home's `docs/documents-plan.md`.
+Since 0.3.0; isputnik.home's Documents library uses it.
+
 Why it is a container of its own: the ONNX runtime and the two InsightFace
 models are ~450 MB that change about never, and home releases every few days.
 Here they are pulled once. The design is home's `docs/face-engine-plan.md`.
 
-Status: 0.2.0, alpha. CPU only; a CUDA image is planned.
+Status: 0.3.0, alpha. CPU only; a CUDA image is planned.
 
 ## The contract, from this side
 
@@ -43,6 +48,7 @@ Status: 0.2.0, alpha. CPU only; a CUDA image is planned.
 | `POST /faces/api/detect?crops=1` | admin | body: the photo's bytes (`image/jpeg`, `png`, `webp`, `tiff`, `gif`, `avif`, `bmp`; up to 64 MB). Answer: `{ model, width, height, faces: [{ box: [x, y, w, h], score, embedding, crop }] }` — boxes normalised 0..1 of the upright image, `embedding` 512 float32 as base64, `crop` a 160 px WebP as base64 (or null with `crops=0`). 415 for a body that is not an image, 422 for one that will not decode, 503 while the recogniser is missing |
 | `POST /faces/api/embed/image` | admin | body: a picture's bytes, same types as `/detect` (home sends a thumbnail: the model looks at 224 × 224). Answer: `{ model, dimensions, embedding }` — 768 float32 as base64, length 1. 415, 422 and 503 as for `/detect` |
 | `POST /faces/api/embed/text` | admin | body: `{ "text": "hockey" }`, 1–300 characters, English. Same answer, a vector in the same space; the dot product of the two is how well the picture fits the words. What was typed is never logged. 400 for nothing or too much, 503 while the model is missing |
+| `POST /faces/api/document/read?from=1&count=8&thumb=1` | admin | body: a PDF (`application/pdf`) or a picture of a page (same types as `/detect`). Answer: `{ model, pages, results: [{ page, source: "layer" | "ocr", text }], thumbnail }` — a PDF is read `count` pages (at most 8) from `from`; `thumbnail` a JPEG of the first page read as base64 with `thumb=1`, else null. The text is never logged. 415 for another type, 422 for a PDF that will not open, 503 while the reader is missing |
 | `GET /faces/api/admin/events`, `/log` | admin | the admin's window, kept in memory |
 | `GET /faces/api/admin/backup` | admin | 204 — nothing to hand over |
 

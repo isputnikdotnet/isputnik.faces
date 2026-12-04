@@ -1,5 +1,15 @@
 [
   {
+    "version": "0.3.0",
+    "label": "What a document says, for isputnik.home's Documents",
+    "changes": [
+      "**The engine now reads documents.** A PDF or a photo of a page goes in and its text comes out, page by page; isputnik.home (from 4.93.0) uses it to find a paper by what it says in its new Documents library. A PDF page that already carries text gives that text; a page that is a picture is read. Like everything else here it is called only by isputnik.home, signed with the same secret, and nothing is kept: the text is in the answer and nowhere else, not in the log and not on disk.",
+      "**English and Russian, on the same reader.** It also reads Ukrainian and Belarusian, and puts right the look-alike letters of the wrong alphabet that other readers mix up. It was chosen by measurement over Tesseract: as accurate on clean pages, far more accurate on phone photos of paper, and two to four times faster.",
+      "**A little larger.** The reader adds 13 MB of models and a PDF library to the image; the models load the first time a document is read.",
+      "**The gateway secret is compared in constant time**, so how quickly a wrong secret is refused says nothing about how much of it was right."
+    ]
+  },
+  {
     "version": "0.2.0",
     "label": "What a photo shows, for search in isputnik.home",
     "changes": [
