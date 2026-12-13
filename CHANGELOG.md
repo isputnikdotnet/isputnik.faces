@@ -3,6 +3,12 @@
 Every release, newest first. Generated from `changelog.json` by `npm run changelog` —
 edit that file, not this one.
 
+## 0.4.0 — Pages as pictures, for documents kept on a phone
+
+- **The engine now draws the pages of a PDF as pictures.** isputnik.home (from 4.111.0) lets people keep a document on their phone to open with no network — travel papers on a trip — and keeps a picture of each page with the file, so it reads well on a small screen with nothing else installed. The pages come from here: up to four at a time, each at most 2000 pixels on its long side.
+- **Nothing is read or kept.** The pages are drawn and handed back; no text is read, nothing is logged or written to disk, and like everything else here it answers only isputnik.home, signed with the same secret.
+- **Without this release,** isputnik.home still keeps the document on the phone, but only the file: it opens in another app on the phone instead of in isputnik.home itself.
+
 ## 0.3.0 — What a document says, for isputnik.home's Documents
 
 - **The engine now reads documents.** A PDF or a photo of a page goes in and its text comes out, page by page; isputnik.home (from 4.93.0) uses it to find a paper by what it says in its new Documents library. A PDF page that already carries text gives that text; a page that is a picture is read. Like everything else here it is called only by isputnik.home, signed with the same secret, and nothing is kept: the text is in the answer and nowhere else, not in the log and not on disk.

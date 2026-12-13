@@ -1,5 +1,14 @@
 [
   {
+    "version": "0.4.0",
+    "label": "Pages as pictures, for documents kept on a phone",
+    "changes": [
+      "**The engine now draws the pages of a PDF as pictures.** isputnik.home (from 4.111.0) lets people keep a document on their phone to open with no network — travel papers on a trip — and keeps a picture of each page with the file, so it reads well on a small screen with nothing else installed. The pages come from here: up to four at a time, each at most 2000 pixels on its long side.",
+      "**Nothing is read or kept.** The pages are drawn and handed back; no text is read, nothing is logged or written to disk, and like everything else here it answers only isputnik.home, signed with the same secret.",
+      "**Without this release,** isputnik.home still keeps the document on the phone, but only the file: it opens in another app on the phone instead of in isputnik.home itself."
+    ]
+  },
+  {
     "version": "0.3.0",
     "label": "What a document says, for isputnik.home's Documents",
     "changes": [
