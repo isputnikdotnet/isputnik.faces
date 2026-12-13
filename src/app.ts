@@ -81,6 +81,10 @@ const LOG_LINES_MAX = 500;
 export const MAX_READ_PAGES = 8;
 /** The long side of the picture of a page sent back for home's cards. */
 const THUMBNAIL_SIDE = 480;
+/** Pictures of a PDF's pages, for home to keep on a phone: big enough to read a
+ *  passport's small print, a few at a time. */
+export const MAX_PICTURE_PAGES = 4;
+const PICTURE_SIDE = 2000;
 
 /** What sharp opens. HEIC is left out on purpose: the prebuilt libvips has no
  *  licence to decode it, and home converts such photos before sending. */
@@ -111,6 +115,18 @@ const readQuerySchema = z.object({
   /** 1 adds a small picture of the first page asked for, as a JPEG. */
   thumb: z.enum(["0", "1"]).default("0")
 });
+
+const picturesQuerySchema = z.object({
+  from: z.coerce.number().int().min(1).max(MAX_PDF_PAGES).default(1),
+  count: z.coerce.number().int().min(1).max(MAX_PICTURE_PAGES).default(MAX_PICTURE_PAGES)
+});
+
+export interface PicturesAnswer {
+  /** Pages in the whole PDF. */
+  pages: number;
+  /** Each page asked for, drawn, as a JPEG in base64. */
+  pictures: { page: number; jpeg: string }[];
+}
 
 /** One page of a document, as it travels back to home. */
 export interface ReadPage {
@@ -422,6 +438,47 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (err instanceof DecodeError) {
         note(request, "warn", "document.undecodable", `${bytes.length} bytes: ${err.message}`);
         return reply.code(422).send({ error: `The page could not be decoded: ${err.message}` });
+      }
+      note(request, "error", "document.failed", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
+  });
+
+  // ── A PDF's pages as pictures ───────────────────────────────────────────
+  //
+  // For a copy kept on a phone, which has no PDF viewer that works offline
+  // everywhere. Nothing is read: the pages are drawn and sent back, and kept
+  // nowhere. Pictures are home's own business; only PDFs come here.
+  app.post(`${API}/document/pictures`, { onRequest: requireAdmin, bodyLimit: DETECT_BODY_LIMIT }, async (request, reply) => {
+    const isPdf = String(request.headers["content-type"] ?? "").toLowerCase().startsWith("application/pdf");
+    if (!Buffer.isBuffer(request.body) || !isPdf) return reply.code(415).send({ error: "Send the PDF itself, as application/pdf." });
+    const query = picturesQuerySchema.parse(request.query ?? {});
+    const bytes = request.body;
+    const started = performance.now();
+    try {
+      const answer = await inTurn(async (): Promise<PicturesAnswer> => {
+        const pdf = await openPdf(bytes);
+        try {
+          const total = Math.min(pdf.pageCount, MAX_PDF_PAGES);
+          const pictures: PicturesAnswer["pictures"] = [];
+          const last = Math.min(total, query.from + query.count - 1);
+          for (let number = query.from; number <= last; number += 1) {
+            const drawn = await pdf.page(number - 1).render();
+            const jpeg = await sharp(drawn.data, { raw: { width: drawn.width, height: drawn.height, channels: 3 } })
+              .resize(PICTURE_SIDE, PICTURE_SIDE, { fit: "inside", withoutEnlargement: true }).jpeg({ quality: 82 }).toBuffer();
+            pictures.push({ page: number, jpeg: jpeg.toString("base64") });
+          }
+          return { pages: total, pictures };
+        } finally {
+          pdf.close();
+        }
+      });
+      request.log.info({ bytes: bytes.length, pages: answer.pictures.length, of: answer.pages, ms: Math.round(performance.now() - started) }, "drew document pages");
+      return answer;
+    } catch (err) {
+      if (err instanceof PdfError) {
+        note(request, "warn", "document.unreadable", `${bytes.length} bytes: ${err.message}`);
+        return reply.code(422).send({ error: err.message });
       }
       note(request, "error", "document.failed", err instanceof Error ? err.message : String(err));
       throw err;

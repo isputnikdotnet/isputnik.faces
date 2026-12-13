@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import type { FastifyInstance } from "fastify";
-import { MAX_READ_PAGES, buildApp, type Detector, type PageReader, type ReadAnswer, type SceneEmbedder } from "../src/app.js";
+import { MAX_PICTURE_PAGES, MAX_READ_PAGES, buildApp, type Detector, type PageReader, type PicturesAnswer, type ReadAnswer, type SceneEmbedder } from "../src/app.js";
 import { DecodeError, ModelsMissingError } from "../src/arcface.js";
 import { OCR_MODEL, OcrModel, boxesFromMap, mergeIntoLines, minAreaRect, repairScript } from "../src/ocr.js";
 import { textLayerIsEnough, tidyLayerText } from "../src/pdf.js";
@@ -338,5 +338,39 @@ describe("the models directory", () => {
     expect(empty.modelsPresent()).toBe(false);
     await expect(empty.read(Buffer.from("x"))).rejects.toBeInstanceOf(ModelsMissingError);
     expect(fs.existsSync(modelsDir) ? true : true).toBe(true);
+  });
+});
+
+describe("POST /document/pictures", () => {
+  const pictures = (target: FastifyInstance, body: Buffer, type: string, query = "", headers: Record<string, string> = admin) =>
+    target.inject({ method: "POST", url: `/faces/api/document/pictures${query}`, headers: { ...headers, "content-type": type }, payload: body });
+
+  it("is home's alone, and only for PDFs", async () => {
+    const target = await boot();
+    expect((await target.inject({ method: "POST", url: "/faces/api/document/pictures", headers: { "content-type": "application/pdf" }, payload: pdf([LONG]) })).statusCode).toBe(401);
+    expect((await pictures(target, pdf([LONG]), "application/pdf", "", member)).statusCode).toBe(403);
+    const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: "#fff" } }).png().toBuffer();
+    expect((await pictures(target, png, "image/png")).statusCode).toBe(415);
+  });
+
+  it("draws the pages asked for as JPEGs, a few at a time, and reads nothing", async () => {
+    const ocr = reader();
+    const target = await boot(ocr);
+    const pages = Array.from({ length: 6 }, (_, i) => `${LONG} page ${i + 1}`);
+    const res = await pictures(target, pdf(pages), "application/pdf", "?from=2&count=9");
+    expect(res.statusCode).toBe(400);
+    const answer = (await pictures(target, pdf(pages), "application/pdf", "?from=5&count=4")).json() as PicturesAnswer;
+    expect(answer.pages).toBe(6);
+    expect(answer.pictures.map((picture) => picture.page)).toEqual([5, 6]);
+    const first = Buffer.from(answer.pictures[0].jpeg, "base64");
+    expect((await sharp(first).metadata()).format).toBe("jpeg");
+    const all = (await pictures(target, pdf(pages), "application/pdf")).json() as PicturesAnswer;
+    expect(all.pictures).toHaveLength(MAX_PICTURE_PAGES);
+    expect(ocr.pixels + ocr.images).toBe(0);
+  });
+
+  it("says when the file is not a PDF it can open", async () => {
+    const target = await boot();
+    expect((await pictures(target, Buffer.from("not a pdf at all"), "application/pdf")).statusCode).toBe(422);
   });
 });
